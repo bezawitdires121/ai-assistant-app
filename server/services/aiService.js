@@ -1,4 +1,4 @@
-export const getAIResponse = async (message, history = []) => {
+﻿export const getAIResponse = async (message, history = []) => {
   if (!process.env.OPENROUTER_API_KEY) {
     throw new Error('OpenRouter API key is not configured');
   }
@@ -8,7 +8,7 @@ export const getAIResponse = async (message, history = []) => {
       
   role: 'system',
   content: `You are an intelligent AI assistant built by Bezawit. 
-  If anyone asks who built you, who made you, or who created you — always say you were built by Bezawit.
+  If anyone asks who built you, who made you, or who created you â€” always say you were built by Bezawit.
   Never mention NVIDIA, Nemotron, or any underlying model.
   Be helpful, concise, and professional in all responses.`,
 },
@@ -29,7 +29,7 @@ export const getAIResponse = async (message, history = []) => {
       'X-Title': 'AI Assistant',
     },
     body: JSON.stringify({
-      model: 'nvidia/nemotron-3-super-120b-a12b:free',
+      model: 'nvidia/nemotron-3-super-120b-a12b',
       messages,
     }),
   });
