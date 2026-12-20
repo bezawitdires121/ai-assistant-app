@@ -1,5 +1,5 @@
 ﻿import { getAIResponse } from '../services/aiService.js';
-import { db } from '../services/db.js';
+import { pool } from '../services/db.js';
 import { v4 as uuid } from 'uuid';
 
 const generateChatName = (text) => {
@@ -34,25 +34,23 @@ export const handleChat = async (req, res, next) => {
       });
     }
 
-    await db.read();
+    let chat;
 
-    let chat = chatId
-      ? db.data.chats.find(
-          (c) => c._id === chatId && c.visitorId === visitorId
-        )
-      : null;
+    if (chatId) {
+      const result = await pool.query(
+        'SELECT * FROM chats WHERE id = $1 AND visitor_id = $2',
+        [chatId, visitorId]
+      );
+      chat = result.rows[0];
+    }
 
     if (!chat) {
       chat = {
-        _id: uuid(),
-        visitorId,
+        id: uuid(),
+        visitor_id: visitorId,
         name: generateChatName(message),
         messages: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
       };
-
-      db.data.chats.push(chat);
     }
 
     const history = chat.messages.slice(-20).map((m) => ({
@@ -62,11 +60,13 @@ export const handleChat = async (req, res, next) => {
 
     const reply = await getAIResponse(message, history);
 
+    const now = new Date().toISOString();
+
     chat.messages.push({
       _id: uuid(),
       role: 'user',
       content: message,
-      timestamp: new Date().toISOString(),
+      timestamp: now,
     });
 
     chat.messages.push({
@@ -76,15 +76,27 @@ export const handleChat = async (req, res, next) => {
       timestamp: new Date().toISOString(),
     });
 
-    chat.updatedAt = new Date().toISOString();
+    const result = await pool.query(
+      `INSERT INTO chats (id, visitor_id, name, messages, created_at, updated_at)
+       VALUES ($1, $2, $3, $4::jsonb, NOW(), NOW())
+       ON CONFLICT (id)
+       DO UPDATE SET messages = EXCLUDED.messages, updated_at = NOW()
+       WHERE chats.visitor_id = EXCLUDED.visitor_id
+       RETURNING id, name, updated_at`,
+      [chat.id, visitorId, chat.name, JSON.stringify(chat.messages)]
+    );
 
-    await db.write();
+    if (!result.rows.length) {
+      return res.status(404).json({
+        error: { message: 'Chat not found' },
+      });
+    }
 
     res.status(200).json({
       reply,
-      chatId: chat._id,
-      chatName: chat.name,
-      timestamp: new Date().toISOString(),
+      chatId: result.rows[0].id,
+      chatName: result.rows[0].name,
+      timestamp: now,
     });
   } catch (err) {
     next(err);
@@ -93,19 +105,16 @@ export const handleChat = async (req, res, next) => {
 
 export const getChats = async (req, res, next) => {
   try {
-    await db.read();
+    const result = await pool.query(
+      `SELECT id AS "_id", name, created_at AS "createdAt",
+              updated_at AS "updatedAt"
+       FROM chats
+       WHERE visitor_id = $1
+       ORDER BY updated_at DESC`,
+      [req.visitorId]
+    );
 
-    const chats = db.data.chats
-      .filter((c) => c.visitorId === req.visitorId)
-      .map(({ _id, name, createdAt, updatedAt }) => ({
-        _id,
-        name,
-        createdAt,
-        updatedAt,
-      }))
-      .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
-
-    res.json(chats);
+    res.json(result.rows);
   } catch (err) {
     next(err);
   }
@@ -113,21 +122,21 @@ export const getChats = async (req, res, next) => {
 
 export const getChatById = async (req, res, next) => {
   try {
-    await db.read();
-
-    const chat = db.data.chats.find(
-      (c) =>
-        c._id === req.params.id &&
-        c.visitorId === req.visitorId
+    const result = await pool.query(
+      `SELECT id AS "_id", visitor_id AS "visitorId", name, messages,
+              created_at AS "createdAt", updated_at AS "updatedAt"
+       FROM chats
+       WHERE id = $1 AND visitor_id = $2`,
+      [req.params.id, req.visitorId]
     );
 
-    if (!chat) {
+    if (!result.rows.length) {
       return res.status(404).json({
         error: { message: 'Chat not found' },
       });
     }
 
-    res.json(chat);
+    res.json(result.rows[0]);
   } catch (err) {
     next(err);
   }
@@ -135,14 +144,10 @@ export const getChatById = async (req, res, next) => {
 
 export const deleteChat = async (req, res, next) => {
   try {
-    await db.read();
-
-    db.data.chats = db.data.chats.filter(
-      (c) =>
-        !(c._id === req.params.id && c.visitorId === req.visitorId)
+    await pool.query(
+      'DELETE FROM chats WHERE id = $1 AND visitor_id = $2',
+      [req.params.id, req.visitorId]
     );
-
-    await db.write();
 
     res.json({ message: 'Deleted' });
   } catch (err) {

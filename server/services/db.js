@@ -1,18 +1,25 @@
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { Low } from 'lowdb';
-import { JSONFile } from 'lowdb/node';
+import 'dotenv/config';
+import pg from 'pg';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const file = join(__dirname, '../db.json');
+const { Pool } = pg;
 
-const adapter = new JSONFile(file);
-const defaultData = { users: [], chats: [] };
-export const db = new Low(adapter, defaultData);
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is not configured');
+}
+
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: {
+    rejectUnauthorized: false,
+  },
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+});
 
 export const initDb = async () => {
-  await db.read();
-  db.data ||= defaultData;
-  await db.write();
-  console.log('[db] Local JSON database ready');
+  const result = await pool.query('SELECT NOW() AS current_time');
+
+  console.log('[db] Connected to Neon PostgreSQL');
+  console.log(`[db] Database time: ${result.rows[0].current_time}`);
 };
