@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Logo } from './Logo';
 import { MessageActions } from './MessageActions';
@@ -29,7 +29,7 @@ export const ChatWindow = ({ messages, loading, onSuggestion, onReload, onSpeak,
             <Logo size={56} />
           </div>
           <h2>Hello, I'm Nova AI</h2>
-          <p>Your intelligent assistant, built by Bezawit. Ask me anything.</p>
+          <p>Ask me anything.</p>
           <div className="empty-state__suggestions">
             {SUGGESTIONS.map((s) => (
               <button key={s} className="suggestion-chip" onClick={() => onSuggestion(s)}>
